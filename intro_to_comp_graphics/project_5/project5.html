@@ -57,8 +57,8 @@ class BoxDrawer {
 	}
 }
 // Vertex shader source code
-var boxVS = `
-	attribute vec3 pos;
+var boxVS = `#version 300 es
+	in vec3 pos;
 	uniform mat4 mvp;
 	void main()
 	{
@@ -66,11 +66,12 @@ var boxVS = `
 	}
 `;
 // Fragment shader source code
-var boxFS = `
+var boxFS = `#version 300 es
 	precision mediump float;
+	out vec4 fragColor;
 	void main()
 	{
-		gl_FragColor = vec4(1,1,1,1);
+		fragColor = vec4(1,1,1,1);
 	}
 `;
 ///////////////////////////////////////////////////////////////////////////////////
@@ -92,7 +93,7 @@ function InitWebGL()
 	// Initialize the WebGL canvas
 	canvas = document.getElementById("canvas");
 	canvas.oncontextmenu = function() {return false;};
-	gl = canvas.getContext("webgl", {antialias: false, depth: true});	// Initialize the GL context
+	gl = canvas.getContext("webgl2", {antialias: false, depth: true});	// Initialize the GL context
 	if (!gl) {
 		alert("Unable to initialize WebGL. Your browser or machine may not support it.");
 		return;
