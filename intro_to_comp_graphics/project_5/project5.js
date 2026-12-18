@@ -79,33 +79,82 @@ var meshFS = `#version 300 es
 	uniform int debugView;        // 0=full shading, 1=show normals as color, 2=diffuse only, 3=specular only
 	// ==== END EXTRA CREDIT ====
 
+	// ==== EXTRA CREDIT ADDED — Ambient Light ====
+	uniform bool enableAmbient;   // true = add ambient term to final color
+	uniform float ambientIntensity; // strength of the ambient light (0.0 to 1.0)
+	// ==== END EXTRA CREDIT ====
+
 	void main()
 	{
-		// [TO-DO] Implement Blinn-Phong shading.
-		//
-		// You have everything you need:
-		//   N = normalize(vNormal)                  — surface normal (view space)
-		//   L = normalize(lightDir)                 — light direction (view space, already set by the UI)
-		//   V = normalize(-vPos)                    — view direction (camera is at origin in view space)
-		//   H = normalize(L + V)                    — half-vector
-		//
-		//   diffuse  = max(dot(N, L), 0.0)
-		//   specular = pow(max(dot(N, H), 0.0), shininess)
-		//
-		//   Kd = showTex ? texture(textureSampler, vTexCoord).rgb : vec3(1.0)
-		//   Ks = vec3(1.0)
-		//   I  = vec3(1.0)   (white light)
-		//
-		//   color = I * (Kd * diffuse + Ks * specular)
+		// ---- Step 1: Compute the four key vectors ----
 
-		// ==== EXTRA CREDIT ADDED — Debug View Mode ====
-		// Once you have N, diffuse, specular, and Kd computed above, uncomment:
-		// if (debugView == 1) { fragColor = vec4(N * 0.5 + 0.5, 1.0); return; }
-		// if (debugView == 2) { fragColor = vec4(Kd * diffuse, 1.0); return; }
-		// if (debugView == 3) { fragColor = vec4(Ks * specular, 1.0); return; }
+		// Re-normalize the surface normal. Interpolation across the triangle can
+		// change its length, so even though the vertex shader normalized it, we
+		// need to do it again per-fragment.
+		vec3 N = normalize(vNormal);
+
+		// Light direction — already in view space from the UI widget.
+		// Normalize defensively in case it isn't exactly unit length.
+		vec3 L = normalize(lightDir);
+
+		// View direction — in view space the camera sits at the origin (0,0,0),
+		// so the direction FROM the surface point TOWARD the camera is (0 - vPos).
+		vec3 V = normalize(-vPos);
+
+		// Half-vector — the Blinn substitution for Phong's reflection vector R.
+		// H sits halfway between the light direction and the view direction.
+		// N·H replaces R·V in the specular term.
+		vec3 H = normalize(L + V);
+
+		// ---- Step 2: Diffuse and specular terms ----
+		// These are scalar (float) values — a dot product returns a single number.
+
+		// Diffuse: how directly the surface faces the light.
+		// max() clamps negative values to 0 — a surface facing away from the light
+		// receives no diffuse contribution (no "negative light").
+		float diffuse = max(dot(N, L), 0.0);
+
+		// Specular: how close the surface normal is to the half-vector.
+		// Raised to the shininess exponent — higher shininess = tighter highlight.
+		float specular = pow(max(dot(N, H), 0.0), shininess);
+
+		// ---- Step 3: Material and light properties ----
+
+		// Kd: diffuse color of the surface. If a texture is loaded and enabled,
+		// use the texel color. Otherwise, plain white.
+		vec3 Kd = showTex ? texture(textureSampler, vTexCoord).rgb : vec3(1.0);
+
+		// Ks: specular highlight color. White for most non-metallic materials
+		// (the highlight looks like the light, not the surface).
+		vec3 Ks = vec3(1.0);
+
+		// I: light intensity/color. White = (1,1,1) as specified by the assignment.
+		vec3 I = vec3(1.0);
+
+		// ---- Step 4: Combine into final color ----
+		// Blinn-Phong: color = I * (Kd * diffuse + Ks * specular)
+		// Each term is a vec3 (RGB). diffuse and specular are floats that scale them.
+		vec3 color = I * (Kd * diffuse + Ks * specular);
+
+		// ==== EXTRA CREDIT: Ambient ====
+		// Ambient light is a flat, directionless illumination so surfaces facing
+		// away from the light aren't pure black. No dot products involved —
+		// just the surface color scaled by a constant intensity.
+		if (enableAmbient) {
+			vec3 ambient = Kd * ambientIntensity;
+			color += ambient;
+		}
 		// ==== END EXTRA CREDIT ====
 
-		fragColor = vec4(1,gl_FragCoord.z*gl_FragCoord.z,0,1); // [TO-DO] replace with shaded color
+		// ==== EXTRA CREDIT ADDED — Debug View Mode ====
+		// Isolate individual shading components for debugging:
+		if (debugView == 1) { fragColor = vec4(N * 0.5 + 0.5, 1.0); return; }  // normals as color (remap [-1,1] to [0,1])
+		if (debugView == 2) { fragColor = vec4(Kd * diffuse, 1.0); return; }    // diffuse term only
+		if (debugView == 3) { fragColor = vec4(Ks * specular, 1.0); return; }   // specular term only
+		// ==== END EXTRA CREDIT ====
+
+		// Output the final shaded color with full opacity.
+		fragColor = vec4(color, 1.0);
 	}
 `;
 
@@ -130,6 +179,11 @@ class MeshDrawer
 
 		// ==== EXTRA CREDIT ADDED — Debug View Uniform Location ====
 		this.debugViewLoc   = gl.getUniformLocation(this.prog, 'debugView');       // int: which shading term to isolate (0=full, 1=normals, 2=diffuse, 3=specular)
+		// ==== END EXTRA CREDIT ====
+
+		// ==== EXTRA CREDIT ADDED — Ambient Light Uniform Locations ====
+		this.enableAmbientLoc    = gl.getUniformLocation(this.prog, 'enableAmbient');    // bool: whether to add ambient term
+		this.ambientIntensityLoc = gl.getUniformLocation(this.prog, 'ambientIntensity'); // float: ambient light strength (0.0–1.0)
 		// ==== END EXTRA CREDIT ====
 
 		// Get the ids of the vertex attributes in the shaders
@@ -282,6 +336,22 @@ class MeshDrawer
 	{
 		gl.useProgram(this.prog);
 		gl.uniform1i(this.debugViewLoc, mode);
+	}
+	// ==== END EXTRA CREDIT ====
+
+	// ==== EXTRA CREDIT ADDED — Ambient Light ====
+	// Toggles ambient light on/off.
+	setEnableAmbient( enabled )
+	{
+		gl.useProgram(this.prog);
+		gl.uniform1i(this.enableAmbientLoc, enabled ? 1 : 0);
+	}
+
+	// Sets the ambient light intensity (0.0 to 1.0).
+	setAmbientIntensity( intensity )
+	{
+		gl.useProgram(this.prog);
+		gl.uniform1f(this.ambientIntensityLoc, intensity);
 	}
 	// ==== END EXTRA CREDIT ====
 }

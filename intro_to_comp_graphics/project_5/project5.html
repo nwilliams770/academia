@@ -542,6 +542,23 @@ function SetDebugView( param )
 }
 // ==== END EXTRA CREDIT ====
 
+// ==== EXTRA CREDIT ADDED — Ambient Light Callbacks ====
+function ToggleAmbient( param )
+{
+	meshDrawer.setEnableAmbient( param.checked );
+	document.getElementById('ambient-intensity').disabled = !param.checked;
+	DrawScene();
+}
+
+function SetAmbientIntensity( param )
+{
+	var intensity = param.value / 100;
+	document.getElementById('ambient-value').innerText = intensity.toFixed(2);
+	meshDrawer.setAmbientIntensity( intensity );
+	DrawScene();
+}
+// ==== END EXTRA CREDIT ====
+
 ///////////////////////////////////////////////////////////////////////////////////
 </script>
 
@@ -664,6 +681,10 @@ input[type=range] {
 <div class="control"><span id="shininess-label">Shininess:</span><span id="shininess-value">1</span><input id="shininess-exp" type="range" min="0" max="100" value="50" oninput="SetShininess(this)"/></div>
 <!-- ==== EXTRA CREDIT ADDED — Show Term Dropdown ==== -->
 <div class="control"><label for="debug-view">Show Term: </label><select id="debug-view" onchange="SetDebugView(this)"><option value="0" selected>Full Shading</option><option value="1">Normals</option><option value="2">Diffuse Only</option><option value="3">Specular Only</option></select></div>
+<!-- ==== END EXTRA CREDIT ==== -->
+<!-- ==== EXTRA CREDIT ADDED — Ambient Light Controls ==== -->
+<div class="control"><input id="enable-ambient" name="enable-ambient" type="checkbox" onchange="ToggleAmbient(this)" /><label for="enable-ambient"> Ambient Light</label></div>
+<div class="control"><span id="ambient-label">Intensity:</span><span id="ambient-value">0.10</span><input id="ambient-intensity" type="range" min="0" max="100" value="10" oninput="SetAmbientIntensity(this)" disabled/></div>
 <!-- ==== END EXTRA CREDIT ==== -->
 </div>
 <div class="control-group">
